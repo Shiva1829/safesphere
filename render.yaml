@@ -1,0 +1,92 @@
+# Render Blueprint — deploys the backend (and optionally the website) so SOS works with
+# no laptop, no `npm run dev`, no `npm start` on your side.
+services:
+  - type: web
+    name: safesphere-backend
+    runtime: node
+    rootDir: backend
+    plan: starter            # NOT free: free instances sleep after 15 min idle — unacceptable for an SOS service
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false          # e.g. https://safesphere-web.onrender.com
+      - key: VOICE_CALL_PROVIDER
+        value: mock          # "twilio" or "exotel" for real calls
+      - key: EXOTEL_LIVE_CALLS_ENABLED
+        value: "false"
+      - key: VOICE_CALL_MODE
+        value: conference
+      - key: EXOTEL_ACCOUNT_SID
+        sync: false
+      - key: EXOTEL_API_KEY
+        sync: false
+      - key: EXOTEL_API_TOKEN
+        sync: false
+      - key: EXOTEL_API_HOST
+        value: https://api.in.exotel.com
+      - key: EXOTEL_EXOPHONE
+        sync: false
+      - key: EXOTEL_CALLBACK_URL
+        sync: false
+      - key: EXOTEL_SMS_CALLBACK_URL
+        sync: false
+      - key: EXOTEL_CONFERENCE_FLOW_URL
+        sync: false
+      - key: EXOTEL_SMS_ENABLED
+        value: "false"
+      - key: EXOTEL_SMS_SENDER
+        sync: false
+      - key: EXOTEL_DLT_ENTITY_ID
+        sync: false
+      - key: EXOTEL_DLT_TEMPLATE_ID
+        sync: false
+      - key: EXOTEL_SMS_TEMPLATE
+        sync: false
+      - key: SMS_PROVIDER
+        value: twilio        # twilio (no DLT, international route) or exotel (needs DLT)
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false          # your Twilio number, e.g. +15551234567
+      - key: TWILIO_PUBLIC_URL
+        sync: false          # https://<backend>.onrender.com  (Twilio fetches call TwiML here)
+      - key: TWILIO_CALLBACK_URL
+        sync: false          # https://<backend>.onrender.com/api/callbacks/twilio/voice
+      - key: TWILIO_SMS_CALLBACK_URL
+        sync: false          # https://<backend>.onrender.com/api/callbacks/twilio/sms
+      - key: TWILIO_LIVE_CALLS_ENABLED
+        value: "false"       # set true when you want real Twilio calls
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+  - type: web
+    name: safesphere-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false          # https://safesphere-backend.onrender.com
+    routes:
+      - type: rewrite        # React Router: /track/:id etc. must serve index.html
+        source: /*
+        destination: /index.html
