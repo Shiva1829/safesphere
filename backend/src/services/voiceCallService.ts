@@ -625,6 +625,15 @@ const callbackFingerprint = (payload: ExotelCallbackPayload, status: string): st
   return crypto.createHash('sha256').update(JSON.stringify(identity)).digest('hex');
 };
 
+/**
+ * Mongoose sub-documents keep `_id` on the prototype, so `{ ...attempt }` silently loses it and the
+ * next `attempt._id.toString()` crashes. Always spread a plain object instead.
+ */
+export const plainAttempt = (attempt: IVoiceCallAttempt): IVoiceCallAttempt =>
+  typeof (attempt as { toObject?: unknown }).toObject === 'function'
+    ? ((attempt as unknown as { toObject: () => IVoiceCallAttempt }).toObject())
+    : attempt;
+
 export const isE164 = (value: string): boolean => /^\+\d{7,15}$/.test(value);
 
 export const processVoiceCallCampaign = async (
@@ -735,7 +744,7 @@ export const processVoiceCallCampaign = async (
     if (provider.name === 'exotel' && !isE164(currentInitiatorPhone)) {
       await markAttemptFailure(
         campaignId,
-        { ...attempt, notificationLog: logEntry._id } as IVoiceCallAttempt,
+        { ...plainAttempt(attempt), notificationLog: logEntry._id } as IVoiceCallAttempt,
         'failed',
         'The user phone number must be in E.164 format for Exotel calling.'
       );
@@ -744,7 +753,7 @@ export const processVoiceCallCampaign = async (
     if (provider.name === 'exotel' && !isE164(attempt.phone)) {
       await markAttemptFailure(
         campaignId,
-        { ...attempt, notificationLog: logEntry._id } as IVoiceCallAttempt,
+        { ...plainAttempt(attempt), notificationLog: logEntry._id } as IVoiceCallAttempt,
         'skipped',
         'The contact phone number must be in E.164 format for Exotel calling.'
       );
@@ -767,7 +776,7 @@ export const processVoiceCallCampaign = async (
       const reason = errorMessage(error);
       const failed = await markAttemptFailure(
         campaignId,
-        { ...attempt, notificationLog: logEntry._id } as IVoiceCallAttempt,
+        { ...plainAttempt(attempt), notificationLog: logEntry._id } as IVoiceCallAttempt,
         'failed',
         reason
       );
@@ -788,7 +797,7 @@ export const processVoiceCallCampaign = async (
       continue;
     }
 
-    const savedAttempt = { ...attempt, notificationLog: logEntry._id } as IVoiceCallAttempt;
+    const savedAttempt = { ...plainAttempt(attempt), notificationLog: logEntry._id } as IVoiceCallAttempt;
     const normalizedStatus = result.status;
     if (provider.name === 'exotel') {
       const status = normalizedStatus === 'ringing'
