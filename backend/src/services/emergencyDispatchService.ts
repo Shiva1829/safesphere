@@ -88,6 +88,9 @@ const reverseGeocode = (lat: number, lng: number): Promise<string | undefined> =
 
 // ─── SMS ──────────────────────────────────────────────────────────────────────
 
+/** SMS_PROVIDER=phone → the server sends no SMS; the user's own phone sends it (sms: link on the SOS page). */
+export const smsViaPhone = (): boolean => process.env.SMS_PROVIDER?.trim().toLowerCase() === 'phone';
+
 const istTime = (d: Date): string =>
   d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -396,7 +399,7 @@ export const dispatchEmergency = async (
   // 2) SMS + e-mail per contact, all contacts in parallel.
   const perContact = contacts.map(async (contact) => {
     const tasks: Array<Promise<boolean>> = [];
-    if (contact.phone && contact.smsEnabled !== false) {
+    if (contact.phone && contact.smsEnabled !== false && !smsViaPhone()) {
       tasks.push(sendEmergencySms({
         incident, ownerId: incident.owner.toString(), userName: user.name, contact, retryCount: 0,
       }).catch((e) => { console.error('[SMS] Unexpected failure:', e); return false; }));
@@ -457,6 +460,7 @@ export const getEmergencyStatus = async (incidentId: string, ownerId: string) =>
       activeLinks: activeTokens,
       lastUpdated: incident.latestLocation?.capturedAt ?? incident.locationSnapshot?.capturedAt ?? null,
     },
+    smsViaPhone: smsViaPhone(),
     sms: group('sms'),
     email: group('email'),
     voice: group('voice'),
@@ -520,4 +524,49 @@ export const recoverUndispatchedIncidents = async (): Promise<number> => {
       console.error('[Emergency] Recovery dispatch failed:', e instanceof Error ? e.message : e));
   }
   return stuck.length;
+};
+
+
+// ─── SMS sent from the user's own phone (no SMS provider, no DLT) ─────────────
+
+/**
+ * Builds the emergency text + recipient list for the "Send SMS from my phone" button. A text sent
+ * from the user's own SIM is ordinary person-to-person SMS, so no DLT / provider account is needed.
+ * A fresh tracking link is created for this message (raw tokens are never stored).
+ */
+export const buildPhoneSmsDraft = async (incidentId: string, ownerId: string) => {
+  const incident = await Incident.findOne({ _id: incidentId, owner: ownerId, status: { $in: ['open', 'acknowledged'] } });
+  if (!incident) return null;
+  const [user, contacts] = await Promise.all([
+    User.findById(ownerId).select('name'),
+    TrustedContact.find({ owner: ownerId, isActive: true }).sort({ priority: 1 }),
+  ]);
+  const recipients = contacts
+    .filter((c) => c.phone && c.smsEnabled !== false)
+    .map((c) => ({ name: c.name, phone: toE164(c.phone) }))
+    .filter((r): r is { name: string; phone: string } => !!r.phone);
+
+  let trackUrl: string | undefined;
+  try {
+    const raw = await generateTrackingToken({
+      incidentId: incident._id.toString(),
+      journeyId: incident.journey?.toString(),
+      ownerId,
+      contactName: 'SMS from user phone',
+      expiryHours: 24,
+    });
+    trackUrl = trackingPageUrl(raw, incident._id.toString());
+  } catch (e) {
+    console.error('[SMS draft] Could not create tracking link:', e instanceof Error ? e.message : e);
+  }
+  const loc = bestIncidentLocation(incident as IIncident);
+  const message = buildTwilioSmsBody({
+    name: user?.name || 'SafeSphere user',
+    time: istTime(incident.createdAt || new Date()),
+    lat: loc?.lat,
+    lng: loc?.lng,
+    mapsUrl: loc ? googleMapsUrl(loc.lat, loc.lng) : undefined,
+    trackUrl,
+  });
+  return { message, recipients };
 };

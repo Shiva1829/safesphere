@@ -46,6 +46,7 @@ function Rows({ title, icon, rows }: { title: string; icon: string; rows: Notifi
 export default function EmergencyStatusPanel({ incidentId, active }: { incidentId: string; active: boolean }) {
   const [status, setStatus] = useState<EmergencyStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ message: string; recipients: { name: string; phone: string }[] } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +71,31 @@ export default function EmergencyStatusPanel({ incidentId, active }: { incidentI
     } catch {
       toast.error('Action failed. Please try again.');
     } finally { setBusy(null); }
+  };
+
+  const smsHref = (numbers: string, message: string): string => {
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    return `sms:${numbers}${ios ? '&' : '?'}body=${encodeURIComponent(message)}`;
+  };
+
+  /** Prepares the message + contacts, then opens the phone's messaging app (user taps Send). */
+  const prepareSms = async (openNow: boolean) => {
+    setBusy('sms');
+    try {
+      const res = await api.get(`/api/incidents/${incidentId}/sms-draft`);
+      const d = res.data as { message: string; recipients: { name: string; phone: string }[] };
+      setDraft({ message: d.message, recipients: d.recipients });
+      if (!d.recipients.length) { toast.error('No contact with a valid phone number to text.'); return; }
+      if (openNow) window.location.href = smsHref(d.recipients.map((r) => r.phone).join(','), d.message);
+    } catch {
+      toast.error('Could not prepare the SMS. Please try again.');
+    } finally { setBusy(null); }
+  };
+
+  const copyMessage = async () => {
+    if (!draft) return;
+    try { await navigator.clipboard.writeText(draft.message); toast.success('Message copied.'); }
+    catch { toast.error('Copy failed — select the text and copy it manually.'); }
   };
 
   if (!status) return <div className="text-center py-3"><div className="ss-spinner mx-auto"></div></div>;
@@ -139,8 +165,45 @@ export default function EmergencyStatusPanel({ incidentId, active }: { incidentI
 
       {/* Delivery */}
       <div className="ss-card p-3 mb-3">
-        <Rows title="Emergency SMS" icon="bi-chat-dots-fill" rows={status.sms} />
+        {status.smsViaPhone ? (
+          <div className="mb-3">
+            <div className="fw-semibold mb-1" style={{ fontSize: '0.85rem' }}><i className="bi bi-chat-dots-fill me-2"></i>Emergency SMS — from your phone</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ss-text-muted)' }}>
+              SMS is sent from your own SIM (no SMS service needed). Tap the button, your messaging app opens with the message ready, then press Send.
+            </div>
+          </div>
+        ) : (
+          <Rows title="Emergency SMS" icon="bi-chat-dots-fill" rows={status.sms} />
+        )}
         <Rows title="Emergency e-mail" icon="bi-envelope-fill" rows={status.email} />
+        {active && (
+          <div className="mb-3">
+            <button className="btn btn-sm btn-danger me-2" disabled={busy !== null} onClick={() => void prepareSms(true)}>
+              <i className="bi bi-phone me-1"></i>Send SMS from my phone
+            </button>
+            <button className="btn btn-sm btn-outline-light" disabled={busy !== null} onClick={() => void prepareSms(false)}>
+              <i className="bi bi-card-text me-1"></i>Show message
+            </button>
+            {draft && (
+              <div className="mt-2 p-2" style={{ border: '1px solid var(--ss-border, rgba(255,255,255,.15))', borderRadius: 8 }}>
+                <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.74rem', margin: 0, fontFamily: 'inherit' }}>{draft.message}</pre>
+                <div className="d-flex flex-wrap gap-2 mt-2">
+                  <button className="btn btn-sm btn-outline-light" onClick={() => void copyMessage()}>
+                    <i className="bi bi-clipboard me-1"></i>Copy message
+                  </button>
+                  {draft.recipients.map((r) => (
+                    <a key={r.phone} className="btn btn-sm btn-outline-light" href={smsHref(r.phone, draft.message)}>
+                      <i className="bi bi-send me-1"></i>Text {r.name}
+                    </a>
+                  ))}
+                </div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--ss-text-muted)' }} className="mt-1">
+                  On a computer the sms: buttons may do nothing — use Copy message and paste it into your phone or WhatsApp.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {active && (
           <button className="btn btn-sm btn-outline-light" disabled={busy !== null}
             onClick={() => act('notify', `/api/incidents/${incidentId}/notify`, {}, 'Alerts re-sent.')}>

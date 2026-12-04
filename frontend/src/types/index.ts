@@ -129,6 +129,7 @@ export interface EmergencyStatus {
   incident: { id: string; status: string; createdAt: string; resolvedAt?: string; triggerSource?: string };
   location: { lat: number; lng: number; accuracy?: number; capturedAt: string; googleMapsUrl: string } | null;
   tracking: { active: boolean; activeLinks: number; lastUpdated: string | null };
+  smsViaPhone?: boolean;
   sms: NotificationRow[];
   email: NotificationRow[];
   voice: NotificationRow[];

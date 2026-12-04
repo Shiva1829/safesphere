@@ -10,6 +10,7 @@ import {
 } from '../services/voiceCallService';
 import {
   dispatchEmergency,
+  buildPhoneSmsDraft,
   getEmergencyStatus,
   recordIncidentLocation,
   startEmergencyVoice,
@@ -129,6 +130,18 @@ export const getIncidentStatus = async (req: AuthRequest, res: Response, next: N
     const status = await getEmergencyStatus(req.params.id, req.user!._id.toString());
     if (!status) throw new ApiError('Incident not found.', 404);
     res.json({ success: true, ...status });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** GET /api/incidents/:id/sms-draft — message + recipients for sending the SOS SMS from the user's own phone. */
+export const getSmsDraft = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    validId(req.params.id);
+    const draft = await buildPhoneSmsDraft(req.params.id, req.user!._id.toString());
+    if (!draft) throw new ApiError('No open emergency found for this id.', 404);
+    res.json({ success: true, ...draft });
   } catch (err) {
     next(err);
   }

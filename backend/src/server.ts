@@ -38,7 +38,7 @@ import {
 import { getJourneys, createJourney, getJourney, startJourney, checkIn, completeJourney, cancelJourney, updateJourney, updateJourneyLocation } from './routes/journeys';
 import {
   createIncident, getIncidents, getIncident, updateIncidentStatus,
-  updateIncidentLocation, getIncidentStatus, notifyIncident, resolveIncident,
+  updateIncidentLocation, getIncidentStatus, getSmsDraft, notifyIncident, resolveIncident,
 } from './routes/incidents';
 import {
   getTrackingDataByToken, getLiveLocationByToken, getLocationHistoryByToken, getLocationHistory,
@@ -223,6 +223,7 @@ const locationPushLimiter = rateLimit({
 });
 app.post('/api/incidents/:id/location', protect, locationPushLimiter, updateIncidentLocation);
 app.get('/api/incidents/:id/status', protect, getIncidentStatus);
+app.get('/api/incidents/:id/sms-draft', protect, sosLimiter, getSmsDraft);
 app.post('/api/incidents/:id/notify', protect, sosLimiter, notifyIncident);
 
 // Exotel callbacks are authenticated using the signed CustomField on each call.
