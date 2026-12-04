@@ -22,12 +22,17 @@ function Rows({ title, icon, rows }: { title: string; icon: string; rows: Notifi
       <div className="fw-semibold mb-1" style={{ fontSize: '0.85rem' }}><i className={`bi ${icon} me-2`}></i>{title}</div>
       {rows.length === 0 && <div style={{ fontSize: '0.78rem', color: 'var(--ss-text-muted)' }}>None sent (no contact configured for this channel).</div>}
       {rows.map((r) => (
-        <div key={r.id} className="d-flex justify-content-between align-items-center py-1" style={{ fontSize: '0.8rem' }}>
-          <span>{r.name} <span style={{ color: 'var(--ss-text-muted)' }}>{r.to}</span></span>
-          <span title={r.error || r.detail || ''}>
-            <span className={`badge ${badgeClass(r.status)}`}>{label(r.status)}</span>
-            {r.retryCount > 0 && <span className="ms-1" style={{ color: 'var(--ss-text-muted)' }}>retry {r.retryCount}</span>}
-          </span>
+        <div key={r.id} className="py-1" style={{ fontSize: '0.8rem' }}>
+          <div className="d-flex justify-content-between align-items-center">
+            <span>{r.name} <span style={{ color: 'var(--ss-text-muted)' }}>{r.to}</span></span>
+            <span title={r.error || r.detail || ''}>
+              <span className={`badge ${badgeClass(r.status)}`}>{label(r.status)}</span>
+              {r.retryCount > 0 && <span className="ms-1" style={{ color: 'var(--ss-text-muted)' }}>retry {r.retryCount}</span>}
+            </span>
+          </div>
+          {r.status === 'failed' && r.error && (
+            <div style={{ fontSize: '0.72rem', color: 'var(--ss-text-muted)', wordBreak: 'break-word' }}>Reason: {r.error}</div>
+          )}
         </div>
       ))}
     </div>
